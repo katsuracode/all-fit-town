@@ -30,6 +30,10 @@ class User extends Authenticatable
         ];
     }
 
+    protected $attributes = [
+        'role' => 'customer',
+    ];
+
     public function brand(): BelongsTo
     {
         return $this->belongsTo(Brand::class);

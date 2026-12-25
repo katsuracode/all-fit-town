@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\CartItem;
 use App\Models\ProductSku;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\View\View;
 
@@ -38,27 +40,48 @@ class CartController extends Controller
             'quantity' => ['required', 'integer', 'min:1'],
         ]);
 
-        $sku = ProductSku::with('product')->findOrFail($validated['product_sku_id']);
-        abort_unless($sku->product?->is_published, 404);
+        $addToCart = fn (): ?string => DB::transaction(function () use ($request, $validated): ?string {
+            $sku = ProductSku::with('product')
+                ->whereKey($validated['product_sku_id'])
+                ->lockForUpdate()
+                ->firstOrFail();
 
-        $user = $request->user();
-        $existing = $user->cartItems()
-            ->where('product_sku_id', $sku->id)
-            ->first();
+            if (! $sku->product || ! $sku->product->is_published) {
+                return 'この商品は現在購入できません。';
+            }
 
-        $newQuantity = ($existing?->quantity ?? 0) + (int) $validated['quantity'];
+            $cartItem = CartItem::where('user_id', $request->user()->id)
+                ->where('product_sku_id', $sku->id)
+                ->lockForUpdate()
+                ->first();
 
-        if ($newQuantity > $sku->stock) {
-            return back()->with('error', "在庫が不足しています（残り{$sku->stock}点）。");
+            $newQuantity = ($cartItem?->quantity ?? 0) + (int) $validated['quantity'];
+            if ($newQuantity > $sku->stock) {
+                return "在庫が不足しています（残り{$sku->stock}点）。";
+            }
+
+            if ($cartItem !== null) {
+                $cartItem->update(['quantity' => $newQuantity]);
+            } else {
+                CartItem::create([
+                    'user_id' => $request->user()->id,
+                    'product_sku_id' => $sku->id,
+                    'quantity' => $newQuantity,
+                ]);
+            }
+
+            return null;
+        });
+
+        try {
+            $error = $addToCart();
+        } catch (UniqueConstraintViolationException) {
+            // 同時リクエストで先に行が作られた場合、1回だけ既存行への加算として再試行
+            $error = $addToCart();
         }
 
-        if ($existing) {
-            $existing->update(['quantity' => $newQuantity]);
-        } else {
-            $user->cartItems()->create([
-                'product_sku_id' => $sku->id,
-                'quantity' => $newQuantity,
-            ]);
+        if ($error !== null) {
+            return back()->with('error', $error);
         }
 
         return redirect()->route('cart.index')->with('status', 'カートに商品を追加しました。');

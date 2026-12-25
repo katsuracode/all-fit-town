@@ -22,7 +22,7 @@ class DashboardController extends Controller
 
         // 1. 売上集計対象（自社ブランド ＆ 注文確定・発送済み）の共通クエリ
         $salesBaseQuery = fn (bool $thisMonthOnly = false): Builder => OrderItem::query()
-            ->where('brand_id', $brand->id)
+            ->where('order_items.brand_id', $brand->id)
             ->whereHas('order', function (Builder $q) use ($countedStatuses, $thisMonthOnly): void {
                 $q->whereIn('status', $countedStatuses);
 
@@ -32,17 +32,19 @@ class DashboardController extends Controller
             });
 
         // 2. KPI集計
-        $totalSales = (int) $salesBaseQuery()->sum(DB::raw('unit_price * quantity'));
-        $monthlySales = (int) $salesBaseQuery(thisMonthOnly: true)->sum(DB::raw('unit_price * quantity'));
-        $totalQuantity = (int) $salesBaseQuery()->sum('quantity');
-        $totalOrders = $salesBaseQuery()->distinct()->count('order_id');
+        $totalSales = (int) $salesBaseQuery()->sum(DB::raw('order_items.unit_price * order_items.quantity'));
+        $monthlySales = (int) $salesBaseQuery(thisMonthOnly: true)->sum(DB::raw('order_items.unit_price * order_items.quantity'));
+        $totalQuantity = (int) $salesBaseQuery()->sum('order_items.quantity');
+        $totalOrders = $salesBaseQuery()->distinct()->count('order_items.order_id');
 
         // 3. 商品別売上TOP5（PostgreSQLの厳格なGROUP BYに対応）
         $topProducts = $salesBaseQuery()
-            ->select('product_name')
-            ->selectRaw('SUM(quantity) AS total_quantity')
-            ->selectRaw('SUM(unit_price * quantity) AS total_sales')
-            ->groupBy('product_name')
+            ->leftJoin('product_skus', 'order_items.product_sku_id', '=', 'product_skus.id')
+            ->leftJoin('products', 'product_skus.product_id', '=', 'products.id')
+            ->selectRaw('COALESCE(MAX(products.name), MAX(order_items.product_name)) AS product_name')
+            ->selectRaw('SUM(order_items.quantity) AS total_quantity')
+            ->selectRaw('SUM(order_items.unit_price * order_items.quantity) AS total_sales')
+            ->groupByRaw("product_skus.product_id, CASE WHEN product_skus.product_id IS NULL THEN order_items.product_name ELSE '' END")
             ->orderByDesc('total_sales')
             ->limit(5)
             ->get();

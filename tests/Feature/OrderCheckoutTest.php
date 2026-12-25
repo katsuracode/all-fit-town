@@ -39,7 +39,10 @@ test('注文送信時にPending注文が作成されて在庫が仮確保され�
     mock(StripeCheckoutService::class)
         ->shouldReceive('createSession')
         ->once()
-        ->andReturn('https://checkout.stripe.com/c/pay/cs_test_dummy');
+        ->andReturn([
+            'id' => 'cs_test_dummy',
+            'url' => 'https://checkout.stripe.com/c/pay/cs_test_dummy',
+        ]);
 
     actingAs($customer)
         ->post(route('orders.store'), [

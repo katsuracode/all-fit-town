@@ -49,31 +49,32 @@
             </p>
         @endif
 
-        {{-- デモ・動作確認用アカウント（本番運用時は @if (app()->environment('local')) 等で囲む） --}}
-        <div class="mt-6 pt-5 border-t border-gray-200">
-            <p class="text-xs font-semibold text-gray-500 mb-2">デモ用アカウント（クリックで自動入力 / PW: password）</p>
-            <div class="grid grid-cols-2 gap-2">
-                <button type="button" @click="email = 'customer@example.com'; password = 'password'"
-                    class="text-left px-2.5 py-2 border border-gray-200 rounded-md hover:bg-gray-50 text-xs">
-                    <span class="font-bold text-gray-800 block">一般購入者</span>
-                    <span class="text-gray-500 truncate block">customer@example.com</span>
-                </button>
-                <button type="button" @click="email = 'vanquish@example.com'; password = 'password'"
-                    class="text-left px-2.5 py-2 border border-gray-200 rounded-md hover:bg-gray-50 text-xs">
-                    <span class="font-bold text-indigo-600 block">VANQUISH 担当</span>
-                    <span class="text-gray-500 truncate block">vanquish@example.com</span>
-                </button>
-                <button type="button" @click="email = 'nike@example.com'; password = 'password'"
-                    class="text-left px-2.5 py-2 border border-gray-200 rounded-md hover:bg-gray-50 text-xs">
-                    <span class="font-bold text-indigo-600 block">Nike 担当</span>
-                    <span class="text-gray-500 truncate block">nike@example.com</span>
-                </button>
-                <button type="button" @click="email = 'venum@example.com'; password = 'password'"
-                    class="text-left px-2.5 py-2 border border-gray-200 rounded-md hover:bg-gray-50 text-xs">
-                    <span class="font-bold text-indigo-600 block">Venum 担当</span>
-                    <span class="text-gray-500 truncate block">venum@example.com</span>
-                </button>
+        @if (app()->environment('local'))
+            <div class="mt-6 pt-5 border-t border-gray-200">
+                <p class="text-xs font-semibold text-gray-500 mb-2">デモ用アカウント（クリックで自動入力 / PW: password）</p>
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" @click="email = 'customer@example.com'; password = 'password'"
+                        class="text-left px-2.5 py-2 border border-gray-200 rounded-md hover:bg-gray-50 text-xs">
+                        <span class="font-bold text-gray-800 block">一般購入者</span>
+                        <span class="text-gray-500 truncate block">customer@example.com</span>
+                    </button>
+                    <button type="button" @click="email = 'vanquish@example.com'; password = 'password'"
+                        class="text-left px-2.5 py-2 border border-gray-200 rounded-md hover:bg-gray-50 text-xs">
+                        <span class="font-bold text-indigo-600 block">VANQUISH 担当</span>
+                        <span class="text-gray-500 truncate block">vanquish@example.com</span>
+                    </button>
+                    <button type="button" @click="email = 'nike@example.com'; password = 'password'"
+                        class="text-left px-2.5 py-2 border border-gray-200 rounded-md hover:bg-gray-50 text-xs">
+                        <span class="font-bold text-indigo-600 block">Nike 担当</span>
+                        <span class="text-gray-500 truncate block">nike@example.com</span>
+                    </button>
+                    <button type="button" @click="email = 'venum@example.com'; password = 'password'"
+                        class="text-left px-2.5 py-2 border border-gray-200 rounded-md hover:bg-gray-50 text-xs">
+                        <span class="font-bold text-indigo-600 block">Venum 担当</span>
+                        <span class="text-gray-500 truncate block">venum@example.com</span>
+                    </button>
+                </div>
             </div>
-        </div>
+        @endif
     </div>
 </x-guest-layout>

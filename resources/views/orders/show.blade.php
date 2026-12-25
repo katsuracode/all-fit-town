@@ -29,9 +29,27 @@
                         </p>
                     @endif
                 </div>
-                <span class="text-xs font-semibold bg-emerald-50 text-emerald-700 px-3 py-1.5 rounded">
+                @php
+                    $statusClass = match ($order->status) {
+                        \App\Enums\OrderStatus::Paid => 'bg-emerald-50 text-emerald-700',
+                        \App\Enums\OrderStatus::Shipped => 'bg-blue-50 text-blue-700',
+                        \App\Enums\OrderStatus::Pending => 'bg-amber-50 text-amber-700',
+                        \App\Enums\OrderStatus::Cancelled => 'bg-gray-100 text-gray-500',
+                    };
+                @endphp
+                <span class="text-xs font-semibold px-2.5 py-1 rounded {{ $statusClass }}">
                     {{ $order->status->label() }}
                 </span>
+
+                @if ($order->status === \App\Enums\OrderStatus::Pending)
+                    <form method="POST" action="{{ route('orders.cancel.manual', $order) }}"
+                        onsubmit="return confirm('この注文をキャンセルし、確保した在庫を戻しますか？');">
+                        @csrf
+                        <button type="submit" class="mt-3 text-xs font-semibold text-red-600 hover:underline">
+                            この注文をキャンセルする
+                        </button>
+                    </form>
+                @endif
             </div>
 
             {{-- お届け先 --}}

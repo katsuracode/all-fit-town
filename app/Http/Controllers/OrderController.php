@@ -3,16 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Enums\OrderStatus;
-use App\Mail\OrderCompleted;
 use App\Models\Order;
 use App\Models\ProductSku;
+use App\Services\OrderPaymentService;
 use App\Services\StripeCheckoutService;
 use DomainException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 use Throwable;
@@ -63,8 +62,11 @@ class OrderController extends Controller
         return view('orders.create', compact('cartItems', 'totalAmount'));
     }
 
-    public function store(Request $request, StripeCheckoutService $stripe): RedirectResponse
-    {
+    public function store(
+        Request $request,
+        StripeCheckoutService $stripe,
+        OrderPaymentService $orderPayment,
+    ): RedirectResponse {
         $validated = $request->validate([
             'shipping_name' => ['required', 'string', 'max:100'],
             'shipping_postal_code' => ['required', 'string', 'max:8', 'regex:/^\d{3}-?\d{4}$/'],
@@ -147,24 +149,29 @@ class OrderController extends Controller
 
         // トランザクション外で Stripe Checkout セッション作成
         try {
-            $checkoutUrl = $stripe->createSession($order, $request->user()->email);
+            $session = $stripe->createSession($order, $request->user()->email);
+            $order->update(['stripe_checkout_session_id' => $session['id']]);
         } catch (Throwable $e) {
             report($e);
-            $this->cancelPendingOrderAndRestoreStock($order);
+            $orderPayment->cancelPendingOrderAndRestoreStock($order);
 
             return redirect()
                 ->route('orders.show', $order)
-                ->with('error', '決済画面の起動に失敗しました（STRIPE_SECRET の設定をご確認ください）。確保した在庫は元に戻しました。');
+                ->with('error', '決済画面の起動に失敗しました。時間をおいて再度お試しください。確保した在庫は元に戻しました。');
         }
 
-        return redirect()->away($checkoutUrl);
+        return redirect()->away($session['url']);
     }
 
-    public function success(Request $request, Order $order, StripeCheckoutService $stripe): RedirectResponse
-    {
+    public function success(
+        Request $request,
+        Order $order,
+        StripeCheckoutService $stripe,
+        OrderPaymentService $orderPayment,
+    ): RedirectResponse {
         Gate::authorize('view', $order);
 
-        if ($order->status === OrderStatus::Paid) {
+        if (in_array($order->status, [OrderStatus::Paid, OrderStatus::Shipped], true)) {
             return redirect()->route('orders.show', $order)->with('status', 'すでに決済は完了しています。');
         }
 
@@ -182,46 +189,70 @@ class OrderController extends Controller
         }
 
         if ($paymentIntentId === null) {
-            return redirect()->route('orders.show', $order)->with('error', '決済の完了を確認できませんでした。');
+            return redirect()->route('orders.show', $order)->with('error', '決済の完了または金額の一致を確認できませんでした。');
         }
 
-        $becamePaid = DB::transaction(function () use ($order, $paymentIntentId): bool {
-            $lockedOrder = Order::whereKey($order->id)->lockForUpdate()->firstOrFail();
+        $result = $orderPayment->markAsPaid($order, $paymentIntentId, $sessionId);
 
-            if ($lockedOrder->status !== OrderStatus::Pending) {
-                return false;
-            }
+        if (! $result['updated']) {
+            return match ($result['order']->status) {
+                OrderStatus::Paid, OrderStatus::Shipped => redirect()
+                    ->route('orders.show', $order)
+                    ->with('status', 'すでに決済は完了しています。'),
+                OrderStatus::Cancelled => redirect()
+                    ->route('orders.show', $order)
+                    ->with('error', 'この注文はすでにキャンセルされています。カード決済が実行されている場合はサポートまでご連絡ください。'),
+                default => redirect()
+                    ->route('orders.show', $order)
+                    ->with('error', '注文状態を確認できませんでした。'),
+            };
+        }
 
-            $lockedOrder->update([
-                'status' => OrderStatus::Paid,
-                'stripe_payment_intent_id' => $paymentIntentId !== '' ? $paymentIntentId : null,
-            ]);
+        $message = $result['mail_sent']
+            ? '決済が完了し、ご注文が確定しました！確認メールを送信しました。'
+            : '決済が完了し、ご注文が確定しました（確認メールの送信に失敗したため、こちらから内容をご確認ください）。';
 
-            return true;
-        });
+        return redirect()->route('orders.show', $order)->with('status', $message);
+    }
 
-        if ($becamePaid) {
+    public function cancel(
+        Order $order,
+        StripeCheckoutService $stripe,
+        OrderPaymentService $orderPayment,
+    ): RedirectResponse {
+        Gate::authorize('view', $order);
+
+        if ($order->status !== OrderStatus::Pending) {
+            return redirect()->route('orders.show', $order)->with('status', 'この注文はすでに確定またはキャンセル済みです。');
+        }
+
+        if ($order->stripe_checkout_session_id !== null) {
             try {
-                Mail::to($request->user())->send(new OrderCompleted($order->fresh()));
+                $session = $stripe->retrieveSession($order->stripe_checkout_session_id);
+
+                // すでに決済完了している場合はキャンセルせず確定させる
+                if ($stripe->isValidPaidSession($session, $order)) {
+                    $orderPayment->markAsPaid($order, (string) ($session->payment_intent ?? ''), $session->id);
+
+                    return redirect()
+                        ->route('orders.show', $order)
+                        ->with('status', '決済の完了を確認したため、ご注文を確定しました。');
+                }
+
+                // 未決済のセッションがまだ開いていれば失効させ、元タブでの後続決済を遮断する
+                if ($session->status === 'open') {
+                    $stripe->expireSession($session->id);
+                }
             } catch (Throwable $e) {
                 report($e);
 
                 return redirect()
                     ->route('orders.show', $order)
-                    ->with('status', '決済が完了し、ご注文が確定しました（確認メールの送信に失敗したため、こちらから内容をご確認ください）。');
+                    ->with('error', '決済状態を確認できなかったため、キャンセルを保留しました。時間をおいて再度お試しください。');
             }
         }
 
-        return redirect()
-            ->route('orders.show', $order)
-            ->with('status', '決済が完了し、ご注文が確定しました！確認メールを送信しました。');
-    }
-
-    public function cancel(Order $order): RedirectResponse
-    {
-        Gate::authorize('view', $order);
-
-        $this->cancelPendingOrderAndRestoreStock($order);
+        $orderPayment->cancelPendingOrderAndRestoreStock($order);
 
         return redirect()
             ->route('orders.show', $order)
@@ -234,37 +265,5 @@ class OrderController extends Controller
         $order->load(['items.brand', 'items.productSku.product']);
 
         return view('orders.show', compact('order'));
-    }
-
-    private function cancelPendingOrderAndRestoreStock(Order $order): void
-    {
-        DB::transaction(function () use ($order): void {
-            $lockedOrder = Order::with('items')->whereKey($order->id)->lockForUpdate()->firstOrFail();
-
-            if ($lockedOrder->status !== OrderStatus::Pending) {
-                return;
-            }
-
-            $skuIds = $lockedOrder->items
-                ->pluck('product_sku_id')
-                ->filter()
-                ->unique()
-                ->sort()
-                ->values();
-
-            $skus = ProductSku::whereIn('id', $skuIds)
-                ->orderBy('id')
-                ->lockForUpdate()
-                ->get()
-                ->keyBy('id');
-
-            foreach ($lockedOrder->items as $item) {
-                if ($item->product_sku_id && ($sku = $skus->get($item->product_sku_id))) {
-                    $sku->increment('stock', $item->quantity);
-                }
-            }
-
-            $lockedOrder->update(['status' => OrderStatus::Cancelled]);
-        });
     }
 }

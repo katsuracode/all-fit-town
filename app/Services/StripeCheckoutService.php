@@ -3,7 +3,11 @@
 namespace App\Services;
 
 use App\Models\Order;
+use RuntimeException;
+use Stripe\Checkout\Session;
+use Stripe\Event;
 use Stripe\StripeClient;
+use Stripe\Webhook;
 
 class StripeCheckoutService
 {
@@ -13,9 +17,9 @@ class StripeCheckoutService
     }
 
     /**
-     * Stripe Checkout セッションを作成し、リダイレクト先URLを返す
+     * @return array{id: string, url: string}
      */
-    public function createSession(Order $order, string $customerEmail): string
+    public function createSession(Order $order, string $customerEmail): array
     {
         $order->loadMissing('items');
 
@@ -42,24 +46,53 @@ class StripeCheckoutService
             'cancel_url' => route('orders.cancel', $order),
         ]);
 
-        return (string) $session->url;
+        return [
+            'id' => (string) $session->id,
+            'url' => (string) $session->url,
+        ];
     }
 
-    /**
-     * 決済完了を Stripe API で検証し、有効なら PaymentIntent ID を返す
-     */
+    public function retrieveSession(string $sessionId): Session
+    {
+        return $this->client()->checkout->sessions->retrieve($sessionId);
+    }
+
+    public function expireSession(string $sessionId): void
+    {
+        $this->client()->checkout->sessions->expire($sessionId);
+    }
+
     public function verifyPaidSession(string $sessionId, Order $order): ?string
     {
-        $session = $this->client()->checkout->sessions->retrieve($sessionId);
+        $session = $this->retrieveSession($sessionId);
 
-        if ($session->payment_status !== 'paid') {
-            return null;
-        }
-
-        if (($session->metadata['order_number'] ?? null) !== $order->order_number) {
+        if (! $this->isValidPaidSession($session, $order)) {
             return null;
         }
 
         return (string) ($session->payment_intent ?? '');
+    }
+
+    public function isValidPaidSession(Session $session, Order $order): bool
+    {
+        if ($order->stripe_checkout_session_id !== null && $session->id !== $order->stripe_checkout_session_id) {
+            return false;
+        }
+
+        return $session->payment_status === 'paid'
+            && ($session->metadata['order_number'] ?? null) === $order->order_number
+            && ($session->client_reference_id === null || (string) $session->client_reference_id === (string) $order->id)
+            && strtolower((string) $session->currency) === 'jpy'
+            && (int) $session->amount_total === (int) $order->total_amount;
+    }
+
+    public function constructWebhookEvent(string $payload, string $signature): Event
+    {
+        $secret = (string) config('services.stripe.webhook_secret');
+        if ($secret === '') {
+            throw new RuntimeException('Stripe webhook secret is not configured.');
+        }
+
+        return Webhook::constructEvent($payload, $signature, $secret);
     }
 }

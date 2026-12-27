@@ -78,6 +78,7 @@ class ProductController extends Controller
                     'image_path' => $imagePath,
                     'fitness_types' => array_values($validated['fitness_types'] ?? []),
                     'is_published' => $request->boolean('is_published'),
+                    'model_info' => $this->normalizeModelInfo($validated['model_info'] ?? null),
                 ]);
 
                 foreach ($validated['skus'] as $skuData) {
@@ -126,6 +127,7 @@ class ProductController extends Controller
                     'price' => (int) $validated['price'],
                     'fitness_types' => array_values($validated['fitness_types'] ?? []),
                     'is_published' => $request->boolean('is_published'),
+                    'model_info' => $this->normalizeModelInfo($validated['model_info'] ?? null),
                 ];
 
                 if ($newImagePath !== null) {
@@ -223,7 +225,13 @@ class ProductController extends Controller
             'price' => ['required', 'integer', 'min:0'],
             'description' => ['required', 'string'],
             'fitness_types' => ['nullable', 'array'],
-            'fitness_types.*' => ['string', 'max:50'],
+            'fitness_types.*' => [Rule::enum(FitnessType::class)], // ← 文字列のみから変更
+            'model_info' => ['nullable', 'array'],
+            'model_info.height' => ['nullable', 'numeric', 'min:1', 'max:300'],
+            'model_info.weight' => ['nullable', 'numeric', 'min:1', 'max:500'],
+            'model_info.body_type' => ['nullable', 'string', 'max:100'],
+            'model_info.size' => ['nullable', 'string', 'max:20'],
+            'model_info.comment' => ['nullable', 'string', 'max:500'],
             'is_published' => ['nullable', 'boolean'],
             'image' => ['nullable', 'image', 'max:2048'],
             'skus' => ['required', 'array', 'min:1'],
@@ -306,5 +314,19 @@ class ProductController extends Controller
         });
 
         return $validator->validate();
+    }
+
+    private function normalizeModelInfo(mixed $modelInfo): ?array
+    {
+        if (! is_array($modelInfo)) {
+            return null;
+        }
+
+        $filtered = array_filter(
+            $modelInfo,
+            fn ($value): bool => $value !== null && trim((string) $value) !== ''
+        );
+
+        return $filtered === [] ? null : $filtered;
     }
 }

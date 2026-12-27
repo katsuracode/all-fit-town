@@ -60,6 +60,7 @@ test('注文送信時にPending注文が作成されて在庫が仮確保され�
         'user_id' => $customer->id,
         'status' => OrderStatus::Pending->value,
         'total_amount' => 22550,
+        'stripe_checkout_session_id' => 'cs_test_dummy',
     ]);
 
     expect($skuA->fresh()->stock)->toBe(8);

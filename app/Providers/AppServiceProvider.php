@@ -23,9 +23,11 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        Model::preventSilentlyDiscardingAttributes(! $this->app->isProduction());
+        $isProduction = $this->app->environment('production');
 
-        if ($this->app->environment('production')) {
+        Model::preventSilentlyDiscardingAttributes(! $isProduction);
+
+        if ($isProduction) {
             URL::forceScheme('https');
         }
 

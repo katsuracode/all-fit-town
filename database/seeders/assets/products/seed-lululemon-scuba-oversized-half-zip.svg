@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800">
+    <defs>
+        <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+            <stop offset="0%" stop-color="#2F3E3B" />
+            <stop offset="100%" stop-color="#1C2624" />
+        </linearGradient>
+    </defs>
+    <rect width="800" height="800" fill="url(#bg)" />
+    <rect x="36" y="36" width="728" height="728" rx="18" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="2" />
+    <rect x="76" y="84" width="44" height="5" rx="2.5" fill="#C97B63" />
+    <text x="76" y="136" fill="rgba(255,255,255,0.85)" font-family="system-ui, -apple-system, sans-serif" font-size="22" font-weight="700" letter-spacing="2.5">lululemon</text>
+    <text x="724" y="102" text-anchor="end" fill="#C97B63" font-family="system-ui, -apple-system, sans-serif" font-size="16" font-weight="700" letter-spacing="2">OUTER</text>
+    <text x="76" y="348" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="700">lululemonScuba</text>
+    <text x="76" y="400" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="700">OversizedHalf-Zip</text>
+    <text x="76" y="452" fill="#FFFFFF" font-family="system-ui, -apple-system, sans-serif" font-size="36" font-weight="700">Hoodie</text>
+    <line x1="76" y1="636" x2="724" y2="636" stroke="rgba(255,255,255,0.14)" stroke-width="2" />
+    <text x="76" y="698" fill="rgba(255,255,255,0.9)" font-family="system-ui, -apple-system, sans-serif" font-size="30" font-weight="600">¥17,800</text>
+    <circle cx="656" cy="688" r="11" fill="#6B7280" stroke="rgba(255,255,255,0.45)" stroke-width="2" />
+    <circle cx="690" cy="688" r="11" fill="#6F4E37" stroke="rgba(255,255,255,0.45)" stroke-width="2" />
+    <circle cx="724" cy="688" r="11" fill="#D6C7B2" stroke="rgba(255,255,255,0.45)" stroke-width="2" />
+</svg>

@@ -49,7 +49,7 @@
             </p>
         @endif
 
-        @if (app()->environment('local'))
+        @if (app()->environment('local') || config('app.show_demo_accounts'))
             <div class="mt-6 pt-5 border-t border-gray-200">
                 <p class="text-xs font-semibold text-gray-500 mb-2">デモ用アカウント（クリックで自動入力 / PW: password）</p>
                 <div class="grid grid-cols-2 gap-2">

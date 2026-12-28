@@ -123,4 +123,6 @@ return [
         'store' => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
+    'show_demo_accounts' => (bool) env('SHOW_DEMO_ACCOUNTS', false),
+
 ];

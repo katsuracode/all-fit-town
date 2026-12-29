@@ -2,13 +2,11 @@
 
 namespace App\Services;
 
-use App\Enums\OrderStatus; // 先頭に追加
-use App\Mail\OrderCompleted;          // 先頭に追加
+use App\Enums\OrderStatus;
+use App\Mail\OrderCompleted;
 use App\Models\Order;
 use App\Models\ProductSku;
-use Illuminate\Http\Client\RequestException;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Throwable;
 
@@ -44,32 +42,11 @@ class OrderPaymentService
         $mailSent = false;
         $user = $result['order']->user;
 
-        Log::channel('stderr')->info('mail_debug_start', [
-            'order' => $result['order']->order_number,
-            'updated' => $result['updated'],
-            'status' => $result['order']->status->value,
-            'has_user' => $user !== null,
-            'mailer' => config('mail.default'),
-            'inbox_id' => config('mail.mailers.mailtrap_sandbox.inbox_id'),
-            'token_filled' => filled(config('mail.mailers.mailtrap_sandbox.api_token')),
-            'from' => config('mail.from.address'),
-            'queue' => config('queue.default'),
-        ]);
-
         if ($result['updated'] && $user !== null) {
             try {
                 Mail::to($user)->send(new OrderCompleted($result['order']));
                 $mailSent = true;
-                Log::channel('stderr')->info('mail_debug_sent', [
-                    'order' => $result['order']->order_number,
-                ]);
             } catch (Throwable $e) {
-                Log::channel('stderr')->error('mail_debug_failed', [
-                    'order' => $result['order']->order_number,
-                    'error_class' => $e::class,
-                    'message' => $e->getMessage(),
-                    'response' => $e instanceof RequestException ? $e->response->body() : null,
-                ]);
                 report($e);
             }
         }
